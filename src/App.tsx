@@ -351,7 +351,7 @@ const PG: [string, string[]][] = [["টোকেন ও রোগী", ["token.c
 
 function Staff() {   // lab admin only: invite staff, set their permissions, switch them off
   const [rows, setRows] = useState<any[]>([]), [f, setF] = useState<any>({ role: "receptionist" }), [open, setOpen] = useState<string | null>(null), [draft, setDraft] = useState<Set<string>>(new Set()), [msg, setMsg] = useState("");
-  const load = async () => setRows((await sb.rpc("staff_list")).data || []);
+  const load = async () => { const r = await sb.rpc("staff_list"); if (r.error) setMsg("কর্মী তালিকা আনা যায়নি। ডাটাবেসে 007_staff.sql চালানো হয়েছে কি না দেখুন।"); setRows(r.data || []); };
   useEffect(() => { load(); }, []);
   const invite = async () => {
     if (!f.name || !f.email?.includes("@")) return alert("নাম ও সঠিক ইমেইল দিন");
@@ -464,7 +464,8 @@ function Inner() {
     setProf(p || false);
     if (p) { const ms = one((await sb.rpc("my_lab_status")).data); setSt(ms);
       if (ms?.status === "active") { setLab((await sb.from("labs").select("*").single()).data);
-        setPerms(new Set(((await sb.rpc("my_permissions")).data as string[]) || [])); } } };
+        const mp = await sb.rpc("my_permissions");   // falls back to role defaults if 007_staff.sql has not been run yet
+        setPerms(new Set(mp.error ? ((await sb.from("role_permissions").select("permission").eq("role", p.role)).data || []).map((x: any) => x.permission) : ((mp.data as string[]) || []))); } } };
   useEffect(() => { load(); }, [s]);
   if (!ready) return null; if (!s) return <Login />; if (prof === null) return <p className="p-4">লোড হচ্ছে…</p>;
   if (prof === false) return pa ? <PlatformOnly /> : <CreateLab done={load} />;
