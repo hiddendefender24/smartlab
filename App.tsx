@@ -454,7 +454,7 @@ function Settings({ lab, reload }: any) {
 
 function Inner() {
   const [s, setS] = useState<any>(null), [ready, setReady] = useState(false), [prof, setProf] = useState<any>(null), [lab, setLab] = useState<any>(null), [perms, setPerms] = useState<Set<string>>(new Set());
-  const [tab, setTab] = useState("tok"), [doc, setDoc] = useState<any>(null), [st, setSt] = useState<any>(null), [pa, setPa] = useState(false), [paper, setPaper] = useState<string>(() => { try { return localStorage.getItem("paper") || "58"; } catch { return "58"; } }), [fs, setFs] = useState<string>(() => { try { return localStorage.getItem("fs") || "1"; } catch { return "1"; } });
+  const [tab, setTab] = useState("tok"), [doc, setDoc] = useState<any>(null), [st, setSt] = useState<any>(null), [pa, setPa] = useState(false), [permInfo, setPermInfo] = useState(""), [paper, setPaper] = useState<string>(() => { try { return localStorage.getItem("paper") || "58"; } catch { return "58"; } }), [fs, setFs] = useState<string>(() => { try { return localStorage.getItem("fs") || "1"; } catch { return "1"; } });
   useEffect(() => { sb.auth.getSession().then(({ data }) => { setS(data.session); setReady(true); });
     const { data } = sb.auth.onAuthStateChange((_, x) => setS(x)); return () => data.subscription.unsubscribe(); }, []);
   const load = async () => { if (!s) { setProf(null); return; }
@@ -464,8 +464,13 @@ function Inner() {
     setProf(p || false);
     if (p) { const ms = one((await sb.rpc("my_lab_status")).data); setSt(ms);
       if (ms?.status === "active") { setLab((await sb.from("labs").select("*").single()).data);
-        const mp = await sb.rpc("my_permissions");   // falls back to role defaults if 007_staff.sql has not been run yet
-        setPerms(new Set(mp.error ? ((await sb.from("role_permissions").select("permission").eq("role", p.role)).data || []).map((x: any) => x.permission) : ((mp.data as string[]) || []))); } } };
+        const mp = await sb.rpc("my_permissions"), rpcList = (mp.data as string[] | null) ?? null;   // falls back to role defaults if 007_staff.sql has not been run, or the list came back empty for an admin
+        let list: string[] = rpcList || [];
+        if (mp.error || rpcList === null || (rpcList.length === 0 && p.role === "admin")) {
+          const fb = await sb.from("role_permissions").select("permission").eq("role", p.role); list = (fb.data || []).map((x: any) => x.permission);
+          setPermInfo(`role=${p.role}; my_permissions: ${mp.error ? mp.error.message : rpcList === null ? "null" : "empty"}; fallback=${fb.error ? fb.error.message : list.length}`);
+        } else setPermInfo("");
+        setPerms(new Set(list)); } } };
   useEffect(() => { load(); }, [s]);
   if (!ready) return null; if (!s) return <Login />; if (prof === null) return <p className="p-4">লোড হচ্ছে…</p>;
   if (prof === false) return pa ? <PlatformOnly /> : <CreateLab done={load} />;
@@ -479,6 +484,7 @@ function Inner() {
     <div className="noprint"><header className="bg-teal-700 text-white px-4 py-2 flex justify-between"><b className="text-lg">{lab?.name}</b>
       <span>{prof.full_name} ({prof.role}) <button className="underline ml-2" onClick={() => sb.auth.signOut()}>লগআউট</button></span></header>
       <nav className="flex gap-2 p-2 overflow-x-auto border-b">{tabs.map(([k, n]: any) => <button key={k} className={tab === k ? B : B2} onClick={() => setTab(k)}>{n}</button>)}</nav>
+      {tabs.length === 0 && <div className="p-3 m-3 border border-amber-400 rounded text-sm space-y-2"><p>অনুমতি লোড হয়নি। লগআউট করে আবার লগইন করুন। সমস্যা থাকলে এই বার্তার স্ক্রিনশট পাঠান:</p><p className="font-mono text-xs break-all">{permInfo || "—"}</p><button className={B2} onClick={() => load()}>আবার চেষ্টা করুন</button></div>}
       <main className="p-3 max-w-5xl mx-auto">
         {tab === "tok" && <Tok show={(_: any, id: string) => show(<Receipt id={id} lab={lab} />)} />}
         {tab === "dues" && <Dues show={show} />}{tab === "lab" && <Lab can={can} show={show} lab={lab} />}
